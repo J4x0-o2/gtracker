@@ -261,3 +261,29 @@ describe('app: verified success', () => {
     await until(() => toastText().includes('Rutina del 25/11 registrada correctamente'), 'confirmation after restart');
   });
 });
+
+describe('app: home lock', () => {
+  it('after finishing, Home is locked for the rest of the day', async () => {
+    const be = installBackend();
+    const el = await boot(be);
+    await click(el, 'Empezar entreno');
+    await logExercise(el, 'Predicador curl uni');
+    await until(() => !!el.textContent?.includes('1 / 10 hechos'), 'main');
+    await click(el, 'Terminar entreno');
+    await click(el, 'Terminar');
+    await until(() => !!el.textContent?.includes('Entreno terminado'), 'summary');
+    await click(el, 'Listo');
+    await until(() => !!el.textContent?.includes('Entreno de hoy terminado'), 'locked home');
+    expect(el.textContent).toContain('Próximo entreno: Rutina B — disponible mañana, jue 26/11');
+    expect((el.querySelector('.btn.start') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('reopening the app the same day keeps Home locked', async () => {
+    const be = installBackend();
+    let s = resolveSession(null, be.state);
+    s = { ...markDone(s, s.plan[0], sets, '', undefined), finishedAt: 1, entryIds: [] };
+    saveSession(s);
+    const el = await boot(be);
+    expect(el.textContent).toContain('Entreno de hoy terminado');
+  });
+});

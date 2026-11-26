@@ -25,3 +25,18 @@ export function formatTime(ms: number): string {
 }
 
 export const suggestedAfter = (r: Routine): Routine => (r === 'A' ? 'B' : 'A');
+
+const DAYS_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** "jue 26/11": the day after the given ISO date. */
+export function formatTomorrowEs(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const t = new Date(y, m - 1, d + 1);
+  return `${DAYS_SHORT[t.getDay()]} ${pad2(t.getDate())}/${pad2(t.getMonth() + 1)}`;
+}
+
+/** Local calendar date as YYYY-MM-DD (the day rolls over at local midnight). */
+export function localIsoDate(now = new Date()): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}

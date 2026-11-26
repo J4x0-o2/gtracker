@@ -1,3 +1,4 @@
+import { suggestedAfter } from './format';
 import { routineExercises } from './plan';
 import { estimate1rm, best1rmOf, round1 } from './sets';
 import type { AppState, Entry, History, Routine, SetData } from './types';
@@ -27,8 +28,13 @@ export interface Session {
 
 export function resolveSession(stored: Session | null, state: AppState): Session {
   if (stored && stored.date === state.today) return stored;
-  const routine: Routine =
+  let routine: Routine =
     state.lastSession && state.lastSession.date === state.today ? state.lastSession.routine : state.nextRoutine;
+  // The backend may be stale (finished session not synced yet): trust the local finished session when newer.
+  if (stored?.finishedAt && (!state.lastSession || stored.date >= state.lastSession.date)
+    && state.lastSession?.date !== state.today) {
+    routine = suggestedAfter(stored.routine);
+  }
   return {
     date: state.today,
     routine,

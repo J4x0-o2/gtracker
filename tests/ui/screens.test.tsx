@@ -90,4 +90,19 @@ describe('screens', () => {
     render(<Summary state={state} session={session} pending={0} onDone={noop} />, root);
     expect(root.textContent).toContain('Rutina A completada');
   });
+
+  it('Home shows the locked state after finishing: no start, disabled CTA, next routine and day', () => {
+    const root = document.createElement('div');
+    const session = { ...markDone(resolveSession(null, state), 'Banca', [{ weight: 42, reps: 8, rir: 1 }], '', 50), finishedAt: 1 };
+    let started = 0;
+    render(<Home state={state} session={session} pending={0} onStart={() => started++} onQueue={noop} onSettings={noop} />, root);
+    expect(root.textContent).toContain('Entreno de hoy terminado');
+    expect(root.textContent).toContain('Próximo entreno: Rutina B — disponible mañana, lun 16/11');
+    expect(root.textContent).not.toContain('Continuar entreno');
+    expect(root.textContent).not.toContain('Empezar entreno');
+    const cta = root.querySelector('.btn.start') as HTMLButtonElement;
+    expect(cta.disabled).toBe(true);
+    cta.click();
+    expect(started).toBe(0);
+  });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, fetchState, loadCachedState, postEntries } from './lib/api';
+import { localIsoDate } from './lib/format';
 import { getConfig, isConfigured } from './lib/config';
 import { alternativesFor, isBlocked } from './lib/plan';
 import {
@@ -72,7 +73,9 @@ export function App() {
         setScreen('setup');
         return;
       }
-      s = loadCachedState();
+      // Offline: the cached state carries yesterday's date, so roll the day over locally.
+      const cached = loadCachedState();
+      s = cached && { ...cached, today: localIsoDate() };
     }
     if (!s) {
       setNotice('No se pudo cargar la rutina y no hay datos guardados. Revisa la conexión y la URL.');

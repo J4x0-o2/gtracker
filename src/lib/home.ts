@@ -1,5 +1,5 @@
 import { categoryOfExercise } from './categories';
-import { formatDateEs, formatLast } from './format';
+import { formatDateEs, formatLast, formatTomorrowEs, suggestedAfter } from './format';
 import { suggestOrder } from './plan';
 import type { Session } from './session';
 import type { AppState, Exercise } from './types';
@@ -14,6 +14,8 @@ export interface HomeModel {
   moreCount: number;
   lastSession: { title: string; subtitle: string } | null;
   cta: { label: string; continuing: boolean };
+  /** Set when today's workout is finished: Home cannot start or continue anything. */
+  locked: { title: string; next: string } | null;
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
@@ -48,7 +50,15 @@ export function homeModel(state: AppState, session: Session): HomeModel {
 
   const subtitle = [`${total} ejercicios`, leadingCategories(ordered)].filter(Boolean).join(' · ');
 
+  const locked = session.finishedAt && session.date === state.today
+    ? {
+      title: 'Entreno de hoy terminado',
+      next: `Próximo entreno: Rutina ${suggestedAfter(session.routine)} — disponible mañana, ${formatTomorrowEs(state.today)}`,
+    }
+    : null;
+
   return {
+    locked,
     routine: session.routine,
     total,
     subtitle,

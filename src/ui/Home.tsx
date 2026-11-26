@@ -35,11 +35,12 @@ export function Home({ state, session, pending, onStart, onQueue, onSettings }: 
       <div class="hero">
         <img src="./icons/splash-figure.png" alt="" width={230} height={230} />
         <div class="hero-fade" />
-        <span class="eyebrow">HOY TOCA</span>
-        <h1 class="big hero-title">Rutina {m.routine}</h1>
-        <span class="hero-sub">{m.subtitle}</span>
+        <span class="eyebrow">{m.locked ? 'HOY' : 'HOY TOCA'}</span>
+        <h1 class="big hero-title">{m.locked ? m.locked.title : `Rutina ${m.routine}`}</h1>
+        <span class="hero-sub">{m.locked ? m.locked.next : m.subtitle}</span>
       </div>
 
+      {!m.locked && (
       <div class="card">
         <span class="eyebrow muted">EMPIEZAS CON</span>
         {m.first.map((f) => (
@@ -56,6 +57,7 @@ export function Home({ state, session, pending, onStart, onQueue, onSettings }: 
           <span class="hint">+ {m.moreCount} más · el orden lo cambias durante el entreno</span>
         )}
       </div>
+      )}
 
       {m.lastSession && (
         <div class="last-card">
@@ -69,8 +71,8 @@ export function Home({ state, session, pending, onStart, onQueue, onSettings }: 
 
       <div class="grow" />
 
-      <button class="btn start" onClick={onStart}>
-        {m.cta.label} <Arrow />
+      <button class="btn start" disabled={!!m.locked} onClick={onStart}>
+        {m.locked ? 'Disponible mañana' : m.cta.label} {!m.locked && <Arrow />}
       </button>
     </div>
   );
