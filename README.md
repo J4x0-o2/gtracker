@@ -77,6 +77,17 @@ The build uses `base: './'`, so it works from a repository subpath. Publish the 
 Navigation is state-based, so no server rewrites are needed. Note that the token lives in each
 phone's `localStorage`, not in the repository.
 
+## Novedades en 1.2.0
+
+- Guardar un ejercicio es instantáneo: las series quedan en la sesión del teléfono y no se envía nada
+  al Sheet mientras entrenas.
+- "Terminar entreno" pide confirmación; si quedaron ejercicios sin hacer, se avisa y solo se envían los
+  realizados (los pendientes no se registran ni afectan las marcas).
+- El envío ocurre en segundo plano al terminar. "Rutina registrada con éxito" aparece solo cuando el
+  servidor confirma cada serie; si no hay señal, se reintenta al abrir la app, al volver la conexión y
+  cada 30 s, y avisa "Rutina del DD/MM registrada correctamente" cuando se confirma.
+- Tras terminar, el inicio queda bloqueado hasta el día siguiente y muestra la próxima rutina y la fecha.
+
 ## Novedades en 1.1.0
 
 - Pantalla de inicio antes de la lista: muestra la rutina de hoy, los primeros ejercicios sugeridos
