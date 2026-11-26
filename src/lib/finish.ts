@@ -20,6 +20,21 @@ export async function enqueueSession(
   return { ...s, entryIds };
 }
 
+/**
+ * A session from a previous day that was never finished (app closed, "Terminar" forgotten) still holds logged
+ * sets only in localStorage. Finish it on the next start so those sets are queued instead of being discarded.
+ * Returns the finished session, or null when there is nothing to recover.
+ */
+export async function recoverUnfinished(
+  stored: Session | null, today: string, enqueue: (draft: EntryDraft) => Promise<Entry>,
+): Promise<Session | null> {
+  if (!stored || stored.date === today || stored.finishedAt) return null;
+  if (!stored.done.some((d) => d.sets.length > 0)) return null;
+  const queued = await enqueueSession(stored, enqueue);
+  if (queued !== stored) addAwaiting(queued.date, queued.entryIds ?? []);
+  return { ...queued, finishedAt: Date.now() };
+}
+
 const AWAITING_KEY = 'gtracker.awaiting';
 
 /** A finished session whose entries the server has not acknowledged yet. */

@@ -4,7 +4,7 @@ import { localIsoDate } from './lib/format';
 import { getConfig, isConfigured } from './lib/config';
 import { alternativesFor, isBlocked } from './lib/plan';
 import {
-  addAwaiting, confirmationMessage, enqueueSession, loadAwaiting, settleAwaiting,
+  addAwaiting, confirmationMessage, enqueueSession, loadAwaiting, recoverUnfinished, settleAwaiting,
 } from './lib/finish';
 import { enqueue, flush, listQueue, startAutoFlush } from './lib/queue';
 import {
@@ -82,7 +82,9 @@ export function App() {
       setScreen('setup');
       return;
     }
-    const sess = resolveSession(loadSession(), s);
+    const stored = loadSession();
+    const recovered = await recoverUnfinished(stored, s.today, enqueue).catch(() => null);
+    const sess = resolveSession(recovered ?? stored, s);
     saveSession(sess);
     setState(s);
     setSession(sess);

@@ -2,7 +2,9 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { clear } from 'idb-keyval';
-import { addAwaiting, confirmationMessage, loadAwaiting, settleAwaiting, enqueueSession } from '../../src/lib/finish';
+import {
+  addAwaiting, confirmationMessage, loadAwaiting, settleAwaiting, enqueueSession, recoverUnfinished,
+} from '../../src/lib/finish';
 import { enqueue, listQueue } from '../../src/lib/queue';
 import { markDone, resolveSession, swapExercise } from '../../src/lib/session';
 import type { AppState } from '../../src/lib/types';
@@ -37,6 +39,31 @@ describe('enqueueSession', () => {
     const twice = await enqueueSession(once, enqueue);
     expect(twice).toBe(once);
     expect(await listQueue()).toHaveLength(1);
+  });
+});
+
+describe('recoverUnfinished', () => {
+  const yesterday = { ...state, today: '2026-11-24' };
+
+  it('enqueues a previous-day session that was never finished, so its sets are not lost', async () => {
+    let s = resolveSession(null, yesterday);
+    s = markDone(s, 'Banca', sets, '', undefined);
+    const out = await recoverUnfinished(s, '2026-11-25', enqueue);
+    const queued = await listQueue();
+    expect(queued.map((e) => [e.exercise, e.date])).toEqual([['Banca', '2026-11-24']]);
+    expect(out?.finishedAt).toBeTypeOf('number');
+    expect(loadAwaiting()).toEqual([{ date: '2026-11-24', ids: queued.map((e) => e.id) }]);
+  });
+
+  it('leaves today, finished or empty sessions alone', async () => {
+    const empty = resolveSession(null, yesterday);
+    const today = markDone(resolveSession(null, state), 'Banca', sets, '', undefined);
+    const finished = { ...markDone(empty, 'Banca', sets, '', undefined), finishedAt: 1, entryIds: ['x'] };
+    expect(await recoverUnfinished(null, '2026-11-25', enqueue)).toBeNull();
+    expect(await recoverUnfinished(empty, '2026-11-25', enqueue)).toBeNull();
+    expect(await recoverUnfinished(today, '2026-11-25', enqueue)).toBeNull();
+    expect(await recoverUnfinished(finished, '2026-11-25', enqueue)).toBeNull();
+    expect(await listQueue()).toHaveLength(0);
   });
 });
 
