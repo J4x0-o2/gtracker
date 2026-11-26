@@ -45,6 +45,12 @@ describe('postEntries', () => {
     expect(init.headers['Content-Type']).toBe('text/plain;charset=utf-8');
     expect(JSON.parse(init.body)).toEqual({ token: 'tok', entries: [{ id: '1' }] });
   });
+  it('aborts a hung request after the timeout so retries are not blocked', async () => {
+    vi.stubGlobal('fetch', vi.fn((_u: string, init: RequestInit) => new Promise((_res, rej) => {
+      init.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
+    })));
+    await expect(postEntries('u', 't', [], 20)).rejects.toMatchObject({ kind: 'network' });
+  });
   it('maps errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok({ ok: false, error: 'unauthorized' })));
     await expect(postEntries('u', 't', [])).rejects.toMatchObject({ kind: 'unauthorized' });

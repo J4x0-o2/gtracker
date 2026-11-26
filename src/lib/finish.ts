@@ -19,3 +19,44 @@ export async function enqueueSession(
   }
   return { ...s, entryIds };
 }
+
+const AWAITING_KEY = 'gtracker.awaiting';
+
+/** A finished session whose entries the server has not acknowledged yet. */
+export interface AwaitingGroup { date: string; ids: string[] }
+
+export function loadAwaiting(): AwaitingGroup[] {
+  try {
+    const raw = localStorage.getItem(AWAITING_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as AwaitingGroup[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAwaiting(groups: AwaitingGroup[]): void {
+  try { localStorage.setItem(AWAITING_KEY, JSON.stringify(groups)); } catch { /* storage unavailable */ }
+}
+
+export function addAwaiting(date: string, ids: string[]): void {
+  if (!ids.length) return;
+  saveAwaiting([...loadAwaiting().filter((g) => g.date !== date), { date, ids }]);
+}
+
+/**
+ * Removes and returns the groups whose ids have all left the queue. The queue only drops ids the server
+ * acknowledged (saved or duplicate), so "no id still queued" means the server confirmed the whole session.
+ */
+export function settleAwaiting(queuedIds: ReadonlySet<string>): AwaitingGroup[] {
+  const groups = loadAwaiting();
+  const confirmed = groups.filter((g) => g.ids.every((id) => !queuedIds.has(id)));
+  if (confirmed.length) saveAwaiting(groups.filter((g) => !confirmed.includes(g)));
+  return confirmed;
+}
+
+export function confirmationMessage(g: AwaitingGroup, immediate: boolean): string {
+  if (immediate) return '✓ Rutina registrada con éxito';
+  const [, m, d] = g.date.split('-');
+  return `Rutina del ${d}/${m} registrada correctamente`;
+}

@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { clear } from 'idb-keyval';
-import { enqueueSession } from '../../src/lib/finish';
+import { addAwaiting, confirmationMessage, loadAwaiting, settleAwaiting, enqueueSession } from '../../src/lib/finish';
 import { enqueue, listQueue } from '../../src/lib/queue';
 import { markDone, resolveSession, swapExercise } from '../../src/lib/session';
 import type { AppState } from '../../src/lib/types';
@@ -17,7 +17,7 @@ const state: AppState = {
 };
 const sets = [{ weight: 40, reps: 8, rir: 1 }];
 
-beforeEach(async () => { await clear(); });
+beforeEach(async () => { await clear(); localStorage.clear(); });
 
 describe('enqueueSession', () => {
   it('enqueues every done exercise and records the ids on the session', async () => {
@@ -51,5 +51,27 @@ describe('skipped exercises never reach the queue', () => {
     expect(queued.map((e) => e.exercise)).toEqual(['Banca']);
     expect(queued.every((e) => e.sets.length >= 1)).toBe(true);
     expect(out.entryIds).toHaveLength(1);
+  });
+});
+
+describe('awaiting confirmation', () => {
+  it('persists groups and confirms one only when none of its ids is still queued', () => {
+    addAwaiting('2026-11-25', ['a', 'b']);
+    expect(loadAwaiting()).toEqual([{ date: '2026-11-25', ids: ['a', 'b'] }]);
+    expect(settleAwaiting(new Set(['b']))).toEqual([]);
+    expect(loadAwaiting()).toHaveLength(1);
+    expect(settleAwaiting(new Set())).toEqual([{ date: '2026-11-25', ids: ['a', 'b'] }]);
+    expect(loadAwaiting()).toEqual([]);
+  });
+
+  it('tolerates garbage in storage', () => {
+    localStorage.setItem('gtracker.awaiting', '{bad');
+    expect(loadAwaiting()).toEqual([]);
+  });
+
+  it('words the confirmation differently for the immediate and the late case', () => {
+    const g = { date: '2026-11-25', ids: ['a'] };
+    expect(confirmationMessage(g, true)).toBe('✓ Rutina registrada con éxito');
+    expect(confirmationMessage(g, false)).toBe('Rutina del 25/11 registrada correctamente');
   });
 });

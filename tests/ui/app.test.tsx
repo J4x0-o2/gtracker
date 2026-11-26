@@ -181,3 +181,83 @@ describe('app: finish confirmation', () => {
     expect(await listQueue()).toHaveLength(0);
   });
 });
+
+describe('app: verified success', () => {
+  const finishOne = async (el: HTMLElement) => {
+    await click(el, 'Empezar entreno');
+    await logExercise(el, 'Predicador curl uni');
+    await until(() => !!el.textContent?.includes('1 / 10 hechos'), 'main after save');
+    await click(el, 'Terminar entreno');
+    await click(el, 'Terminar');
+  };
+  const toastText = () => document.body.querySelector('.toast')?.textContent ?? '';
+
+  it('shows the success toast only after the server acknowledged every id', async () => {
+    const be = installBackend();
+    const el = await boot(be);
+    await finishOne(el);
+    await until(() => toastText().includes('✓ Rutina registrada con éxito'), 'success toast');
+  });
+
+  it('shows no success while offline, then the dated confirmation when a retry gets through', async () => {
+    const be = installBackend();
+    be.offline = true;
+    const el = await boot(be);
+    await finishOne(el);
+    await until(() => toastText().includes('Guardado en el teléfono'), 'neutral toast');
+    expect(toastText()).not.toContain('registrada');
+    be.offline = false;
+    window.dispatchEvent(new Event('online'));
+    await until(() => toastText().includes('Rutina del 25/11 registrada correctamente'), 'late confirmation');
+  });
+
+  it('does not claim success when the server acknowledges only part of the session', async () => {
+    const be = installBackend();
+    const el = await boot(be);
+    await click(el, 'Empezar entreno');
+    await logExercise(el, 'Predicador curl uni');
+    await until(() => !!el.textContent?.includes('1 / 10 hechos'), 'main');
+    await logExercise(el, 'Squat Smith');
+    await until(() => !!el.textContent?.includes('2 / 10 hechos'), 'main 2');
+    // Withhold the first id of the next POST: wrap fetch to learn ids lazily.
+    const orig = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const { entries } = JSON.parse(String(init.body)) as { entries: Entry[] };
+        be.withhold = new Set([entries[0].id]);
+      }
+      return orig(u, init);
+    }));
+    await click(el, 'Terminar entreno');
+    await click(el, 'Terminar');
+    await until(() => be.posts.length >= 1, 'post');
+    await tick(50);
+    expect(toastText()).not.toContain('registrada');
+    expect(toastText()).toContain('Guardado en el teléfono');
+  });
+
+  it('retries periodically while the queue is not empty', async () => {
+    const be = installBackend();
+    be.offline = true;
+    const el = await boot(be);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await finishOne(el);
+    await until(() => toastText().includes('Guardado en el teléfono'), 'neutral toast');
+    be.offline = false;
+    vi.advanceTimersByTime(30_000);
+    await until(() => toastText().includes('Rutina del 25/11 registrada correctamente'), 'periodic confirmation');
+  });
+
+  it('remembers unconfirmed sessions across app restarts', async () => {
+    const be = installBackend();
+    be.offline = true;
+    const el = await boot(be);
+    await finishOne(el);
+    await until(() => toastText().includes('Guardado en el teléfono'), 'neutral toast');
+    render(null, el);
+    el.remove();
+    be.offline = false;
+    await boot(be);
+    await until(() => toastText().includes('Rutina del 25/11 registrada correctamente'), 'confirmation after restart');
+  });
+});

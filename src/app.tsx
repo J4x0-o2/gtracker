@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, fetchState, loadCachedState, postEntries } from './lib/api';
 import { getConfig, isConfigured } from './lib/config';
 import { alternativesFor, isBlocked } from './lib/plan';
-import { enqueueSession } from './lib/finish';
+import {
+  addAwaiting, confirmationMessage, enqueueSession, loadAwaiting, settleAwaiting,
+} from './lib/finish';
 import { enqueue, flush, listQueue, startAutoFlush } from './lib/queue';
 import {
   loadSession, markDone, resolveSession, saveSession, swapExercise, type Session,
@@ -17,6 +19,8 @@ import { Setup } from './ui/Setup';
 import { Splash } from './ui/Splash';
 import { Summary } from './ui/Summary';
 import { SwapSheet } from './ui/SwapSheet';
+
+const RETRY_MS = 30_000;
 
 type Screen = 'splash' | 'setup' | 'home' | 'main' | 'exercise' | 'queue' | 'summary';
 
@@ -42,13 +46,19 @@ export function App() {
 
   const refreshQueue = useCallback(async () => setQueue(await listQueue()), []);
 
-  const flushNow = useCallback(async () => {
+  // Sends the queue. A session is reported as registered only once the server acknowledged all its ids;
+  // `immediate` is the date of the workout that was just finished (affects the wording only).
+  const flushNow = useCallback(async (immediate?: string) => {
     const { url, token } = getConfig();
     if (!url || !token) return null;
     const r = await flush((entries) => postEntries(url, token, entries));
-    await refreshQueue();
+    const left = await listQueue();
+    setQueue(left);
+    for (const g of settleAwaiting(new Set(left.map((e) => e.id)))) {
+      showToast(confirmationMessage(g, g.date === immediate));
+    }
     return r;
-  }, [refreshQueue]);
+  }, []);
 
   const start = useCallback(async () => {
     setScreen('splash');
@@ -85,6 +95,14 @@ export function App() {
 
   useEffect(() => startAutoFlush(() => void flushNow()), [flushNow]);
 
+  // Keep retrying while something is waiting in the queue; stops as soon as it is empty.
+  const hasQueue = queue.length > 0;
+  useEffect(() => {
+    if (!hasQueue) return;
+    const t = window.setInterval(() => void flushNow(), RETRY_MS);
+    return () => window.clearInterval(t);
+  }, [hasQueue, flushNow]);
+
   const update = (s: Session) => {
     saveSession(s);
     setSession(s);
@@ -105,16 +123,25 @@ export function App() {
     setScreen('main');
   };
 
+  const sendInBackground = async (date: string) => {
+    const waiting = () => loadAwaiting().some((g) => g.date === date);
+    let r = await flushNow(date);
+    // A flush already in flight when we enqueued may not have carried the new entries.
+    if (waiting() && r && !r.error) r = await flushNow(date);
+    if (waiting()) showToast('Guardado en el teléfono, se enviará cuando haya conexión', true);
+  };
+
   const finishWorkout = async () => {
     if (!session || finishing.current) return;
     finishing.current = true;
     try {
       const queued = await enqueueSession(session, enqueue);
+      if (queued !== session) addAwaiting(queued.date, queued.entryIds ?? []);
       update({ ...queued, finishedAt: queued.finishedAt ?? Date.now() });
       setConfirmOpen(false);
       await refreshQueue();
       setScreen('summary');
-      void flushNow();
+      void sendInBackground(queued.date);
     } catch {
       showToast('No se pudo guardar. Inténtalo de nuevo.', true);
     } finally {
