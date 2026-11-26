@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, fetchState, loadCachedState, postEntries } from './lib/api';
 import { getConfig, isConfigured } from './lib/config';
 import { alternativesFor, isBlocked } from './lib/plan';
+import { enqueueSession } from './lib/finish';
 import { enqueue, flush, listQueue, startAutoFlush } from './lib/queue';
 import {
-  loadSession, markDone, resolveSession, saveSession, swapExercise, toEntry, type Session,
+  loadSession, markDone, resolveSession, saveSession, swapExercise, type Session,
 } from './lib/session';
 import type { AppState, Entry, SetData } from './lib/types';
 import { Exercise } from './ui/Exercise';
@@ -25,7 +26,6 @@ export function App() {
   const [queue, setQueue] = useState<Entry[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [toast, setToast] = useState<{ text: string; warn: boolean } | null>(null);
   const [notice, setNotice] = useState('');
@@ -92,23 +92,24 @@ export function App() {
     setScreen('exercise');
   };
 
-  const finishExercise = async (name: string, sets: SetData[], note: string) => {
+  // Saving an exercise only touches the local session: nothing is queued or sent until the workout ends.
+  const finishExercise = (name: string, sets: SetData[], note: string) => {
     if (!session || !state) return;
-    setSaving(true);
-    const draft = toEntry(session, name, sets, note);
+    const next = markDone(session, name, sets, note, state.history[name]?.best1rm);
+    update(next);
+    setScreen('main');
+  };
+
+  const finishWorkout = async () => {
+    if (!session) return;
     try {
-      await enqueue(draft);
-      const next = markDone(session, name, sets, note, state.history[name]?.best1rm);
+      const next = await enqueueSession(session, enqueue);
       update(next);
-      const r = await flushNow();
-      if (r && r.remaining === 0) showToast('Enviado al Sheet');
-      else showToast('Guardado en el teléfono · se enviará al volver la señal', true);
-      const allDone = next.plan.every((n) => next.done.some((d) => d.name === n));
-      setScreen(allDone ? 'summary' : 'main');
+      await refreshQueue();
+      setScreen('summary');
+      void flushNow();
     } catch {
       showToast('No se pudo guardar. Inténtalo de nuevo.', true);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -151,9 +152,9 @@ export function App() {
       body = (
         <>
           <Exercise key={current} exercise={ex} routine={session.routine} index={idx + 1} total={session.plan.length}
-            history={state.history[current]} saving={saving}
+            history={state.history[current]}
             onBack={() => setScreen('main')} onSwap={() => setSwapOpen(true)}
-            onFinish={(sets, note) => void finishExercise(current, sets, note)} />
+            onFinish={(sets, note) => finishExercise(current, sets, note)} />
           {swapOpen && (
             <SwapSheet exercise={ex} alternatives={alternatives} others={others} history={state.history}
               onCancel={() => setSwapOpen(false)}
@@ -173,7 +174,7 @@ export function App() {
       <Main state={state} session={session} pending={queue.length} onOpen={open}
         onBack={() => setScreen('home')}
         onQueue={() => setScreen('queue')} onSettings={() => setScreen('setup')}
-        onFinish={() => setScreen('summary')} />
+        onFinish={() => void finishWorkout()} />
     );
   }
 

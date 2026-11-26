@@ -10,7 +10,6 @@ interface Props {
   index: number;
   total: number;
   history?: History;
-  saving: boolean;
   onBack: () => void;
   onSwap: () => void;
   onFinish: (sets: SetData[], note: string) => void;
@@ -19,7 +18,7 @@ interface Props {
 const MAX_SETS = 3;
 const empty = (): RawSet => ({ weight: '', reps: '', rir: '' });
 
-export function Exercise({ exercise, routine, index, total, history, saving, onBack, onSwap, onFinish }: Props) {
+export function Exercise({ exercise, routine, index, total, history, onBack, onSwap, onFinish }: Props) {
   const [rows, setRows] = useState<RawSet[]>([empty()]);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -101,7 +100,7 @@ export function Exercise({ exercise, routine, index, total, history, saving, onB
       </div>
 
       <div class="grow" />
-      <button class="btn" disabled={saving} onClick={finish}>{saving ? 'Guardando…' : 'Terminar ejercicio'}</button>
+      <button class="btn" onClick={finish}>Terminar ejercicio</button>
     </div>
   );
 }

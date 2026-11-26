@@ -1,0 +1,41 @@
+// @vitest-environment jsdom
+import 'fake-indexeddb/auto';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { clear } from 'idb-keyval';
+import { enqueueSession } from '../../src/lib/finish';
+import { enqueue, listQueue } from '../../src/lib/queue';
+import { markDone, resolveSession } from '../../src/lib/session';
+import type { AppState } from '../../src/lib/types';
+import { catalog } from './catalog';
+
+const state: AppState = {
+  today: '2026-11-25',
+  lastSession: { date: '2026-11-23', routine: 'B' },
+  nextRoutine: 'A',
+  exercises: catalog,
+  history: {},
+};
+const sets = [{ weight: 40, reps: 8, rir: 1 }];
+
+beforeEach(async () => { await clear(); });
+
+describe('enqueueSession', () => {
+  it('enqueues every done exercise and records the ids on the session', async () => {
+    let s = resolveSession(null, state);
+    s = markDone(s, 'Banca', sets, 'ok', undefined);
+    s = markDone(s, 'Pulldown', sets, '', undefined);
+    const out = await enqueueSession(s, enqueue);
+    const queued = await listQueue();
+    expect(queued.map((e) => e.exercise)).toEqual(['Banca', 'Pulldown']);
+    expect(out.entryIds).toEqual(queued.map((e) => e.id));
+  });
+
+  it('is a no-op when the session already enqueued its entries', async () => {
+    let s = resolveSession(null, state);
+    s = markDone(s, 'Banca', sets, '', undefined);
+    const once = await enqueueSession(s, enqueue);
+    const twice = await enqueueSession(once, enqueue);
+    expect(twice).toBe(once);
+    expect(await listQueue()).toHaveLength(1);
+  });
+});

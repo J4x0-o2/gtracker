@@ -19,6 +19,8 @@ export interface Session {
   plan: string[];
   done: DoneItem[];
   swaps: Record<string, string>;
+  /** Ids of the queue entries created when the workout was finished (guards against double enqueue). */
+  entryIds?: string[];
 }
 
 export function resolveSession(stored: Session | null, state: AppState): Session {
