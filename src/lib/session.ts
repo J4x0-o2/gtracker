@@ -21,6 +21,8 @@ export interface Session {
   swaps: Record<string, string>;
   /** Ids of the queue entries created when the workout was finished (guards against double enqueue). */
   entryIds?: string[];
+  /** Set once the user confirms the end of the workout; the session is then closed for the day. */
+  finishedAt?: number;
 }
 
 export function resolveSession(stored: Session | null, state: AppState): Session {

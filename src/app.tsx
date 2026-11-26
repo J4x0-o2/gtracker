@@ -8,6 +8,7 @@ import {
   loadSession, markDone, resolveSession, saveSession, swapExercise, type Session,
 } from './lib/session';
 import type { AppState, Entry, SetData } from './lib/types';
+import { ConfirmFinish } from './ui/ConfirmFinish';
 import { Exercise } from './ui/Exercise';
 import { Home } from './ui/Home';
 import { Main } from './ui/Main';
@@ -26,6 +27,8 @@ export function App() {
   const [queue, setQueue] = useState<Entry[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const finishing = useRef(false);
   const [retrying, setRetrying] = useState(false);
   const [toast, setToast] = useState<{ text: string; warn: boolean } | null>(null);
   const [notice, setNotice] = useState('');
@@ -97,19 +100,25 @@ export function App() {
     if (!session || !state) return;
     const next = markDone(session, name, sets, note, state.history[name]?.best1rm);
     update(next);
+    const allDone = next.plan.every((n) => next.done.some((d) => d.name === n));
+    if (allDone) setConfirmOpen(true);
     setScreen('main');
   };
 
   const finishWorkout = async () => {
-    if (!session) return;
+    if (!session || finishing.current) return;
+    finishing.current = true;
     try {
-      const next = await enqueueSession(session, enqueue);
-      update(next);
+      const queued = await enqueueSession(session, enqueue);
+      update({ ...queued, finishedAt: queued.finishedAt ?? Date.now() });
+      setConfirmOpen(false);
       await refreshQueue();
       setScreen('summary');
       void flushNow();
     } catch {
       showToast('No se pudo guardar. Inténtalo de nuevo.', true);
+    } finally {
+      finishing.current = false;
     }
   };
 
@@ -174,13 +183,17 @@ export function App() {
       <Main state={state} session={session} pending={queue.length} onOpen={open}
         onBack={() => setScreen('home')}
         onQueue={() => setScreen('queue')} onSettings={() => setScreen('setup')}
-        onFinish={() => void finishWorkout()} />
+        onFinish={() => setConfirmOpen(true)} />
     );
   }
 
   return (
     <>
       {body}
+      {confirmOpen && session && (
+        <ConfirmFinish done={session.done.length} total={session.plan.length}
+          onConfirm={() => void finishWorkout()} onCancel={() => setConfirmOpen(false)} />
+      )}
       {toast && <div class={`toast${toast.warn ? ' warn' : ''}`} role="status">{toast.text}</div>}
     </>
   );

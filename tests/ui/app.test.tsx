@@ -5,6 +5,7 @@ import { render } from 'preact';
 import { clear } from 'idb-keyval';
 import { App } from '../../src/app';
 import { listQueue } from '../../src/lib/queue';
+import { loadSession, markDone, resolveSession, saveSession } from '../../src/lib/session';
 import type { AppState, Entry } from '../../src/lib/types';
 import { catalog } from '../lib/catalog';
 
@@ -51,7 +52,8 @@ export async function until(fn: () => boolean, label = 'condition') {
 }
 
 export function buttonByText(root: ParentNode, text: string): HTMLButtonElement {
-  const b = [...root.querySelectorAll('button')].find((x) => x.textContent?.includes(text));
+  const all = [...root.querySelectorAll('button')];
+  const b = all.find((x) => x.textContent?.trim() === text) ?? all.find((x) => x.textContent?.includes(text));
   if (!b) throw new Error(`no button "${text}" in: ${(root as HTMLElement).textContent}`);
   return b as HTMLButtonElement;
 }
@@ -115,8 +117,67 @@ describe('app: instant save', () => {
     await logExercise(el, 'Predicador curl uni');
     await until(() => !!el.textContent?.includes('1 / 10 hechos'), 'main after save');
     await click(el, 'Terminar entreno');
+    await click(el, 'Terminar');
     await until(() => !!el.textContent?.includes('Entreno terminado'), 'summary');
     await until(() => be.posts.length === 1, 'background post');
     expect(be.posts[0].map((e) => e.exercise)).toEqual(['Predicador curl uni']);
+  });
+});
+
+const sets = [{ weight: 40, reps: 8, rir: 1 }];
+
+describe('app: finish confirmation', () => {
+  async function bootWithDone(be: Backend, n: number) {
+    let s = resolveSession(null, be.state);
+    for (const name of s.plan.slice(0, n)) s = markDone(s, name, sets, '', undefined);
+    saveSession(s);
+    const el = await boot(be);
+    await click(el, 'Continuar entreno');
+    return el;
+  }
+
+  it('asks for confirmation and mentions the pending exercises; nothing is sent yet', async () => {
+    const be = installBackend();
+    const el = await bootWithDone(be, 3);
+    await click(el, 'Terminar entreno');
+    expect(el.textContent).toContain('¿Terminar entreno?');
+    expect(el.textContent).toContain('Hiciste 3 de 10 ejercicios. Los que faltan no se registran.');
+    await tick(20);
+    expect(be.posts).toHaveLength(0);
+    expect(await listQueue()).toHaveLength(0);
+  });
+
+  it('"Seguir entrenando" closes the dialog without queueing anything', async () => {
+    const be = installBackend();
+    const el = await bootWithDone(be, 2);
+    await click(el, 'Terminar entreno');
+    await click(el, 'Seguir entrenando');
+    expect(el.textContent).not.toContain('¿Terminar entreno?');
+    expect(el.textContent).toContain('2 / 10 hechos');
+    expect(await listQueue()).toHaveLength(0);
+  });
+
+  it('confirming marks the session finished, goes to the summary and queues each exercise once', async () => {
+    const be = installBackend();
+    const el = await bootWithDone(be, 2);
+    await click(el, 'Terminar entreno');
+    const confirm = buttonByText(el, 'Terminar') ;
+    // Double tap must not enqueue twice.
+    confirm.click();
+    confirm.click();
+    await until(() => !!el.textContent?.includes('Entreno terminado'), 'summary');
+    await until(() => be.posts.length >= 1, 'background post');
+    expect(be.posts.flat()).toHaveLength(2);
+    expect(loadSession()?.finishedAt).toBeTypeOf('number');
+    expect(loadSession()?.entryIds).toHaveLength(2);
+  });
+
+  it('finishing the last exercise opens the dialog without the pending warning', async () => {
+    const be = installBackend();
+    const el = await bootWithDone(be, 9);
+    await logExercise(el, 'Sugerido');
+    await until(() => !!el.textContent?.includes('¿Terminar entreno?'), 'dialog');
+    expect(el.textContent).not.toContain('Los que faltan no se registran');
+    expect(await listQueue()).toHaveLength(0);
   });
 });

@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { clear } from 'idb-keyval';
 import { enqueueSession } from '../../src/lib/finish';
 import { enqueue, listQueue } from '../../src/lib/queue';
-import { markDone, resolveSession } from '../../src/lib/session';
+import { markDone, resolveSession, swapExercise } from '../../src/lib/session';
 import type { AppState } from '../../src/lib/types';
 import { catalog } from './catalog';
 
@@ -37,5 +37,19 @@ describe('enqueueSession', () => {
     const twice = await enqueueSession(once, enqueue);
     expect(twice).toBe(once);
     expect(await listQueue()).toHaveLength(1);
+  });
+});
+
+describe('skipped exercises never reach the queue', () => {
+  it('enqueues only done items with at least one set (no entries for pending, swapped-out or empty ones)', async () => {
+    let s = resolveSession(null, state);
+    s = swapExercise(s, 'Lateral polea', 'Lateral raises');
+    s = markDone(s, 'Banca', sets, '', undefined);
+    s = markDone(s, 'Pulldown', [], '', undefined); // degenerate: no sets
+    const out = await enqueueSession(s, enqueue);
+    const queued = await listQueue();
+    expect(queued.map((e) => e.exercise)).toEqual(['Banca']);
+    expect(queued.every((e) => e.sets.length >= 1)).toBe(true);
+    expect(out.entryIds).toHaveLength(1);
   });
 });

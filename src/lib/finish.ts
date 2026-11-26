@@ -12,7 +12,8 @@ export async function enqueueSession(
 ): Promise<Session> {
   if (s.entryIds) return s;
   const entryIds: string[] = [];
-  for (const d of s.done) {
+  // Only exercises actually logged: pending, skipped or swapped-out ones never produce an entry.
+  for (const d of s.done.filter((x) => x.sets.length > 0)) {
     const entry = await enqueue(toEntry(s, d.name, d.sets, d.note));
     entryIds.push(entry.id);
   }
